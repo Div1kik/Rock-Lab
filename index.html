@@ -23,8 +23,12 @@
   <!-- Локальный Phaser для 100% работы в авиарежиме (RuStore / Google Play) -->
   <script src="./libs/phaser.min.js"></script>
 
-  <!-- Неблокирующий VK Bridge для веб-версии VK Игр (в офлайн-APK игнорируется) -->
-  <script src="https://cdn.jsdelivr.net/npm/@vkontakte/vk-bridge@2.15.4/dist/browser.min.js" async></script>
+  <!-- Синхронная загрузка VK Bridge только внутри iframe ВК Игр (по параметру vk_app_id) -->
+  <script>
+    if (location.search.includes('vk_app_id') || location.hash.includes('vk_app_id')) {
+      document.write('<script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"><\/script>');
+    }
+  </script>
 
   <style>
     :root {
@@ -91,13 +95,16 @@
 
   <script>
     const showErr = (msg) => {
+      if (!msg || msg === 'Script error.') return;
       const box = document.getElementById('debug-log');
       if (box) {
         box.style.display = 'block';
         box.textContent += msg + '\n';
       }
     };
-    window.addEventListener('error', (e) => showErr('ERR: ' + (e.message || e.filename)));
+    window.addEventListener('error', (e) => {
+      if (e.filename) showErr('ERR: ' + (e.message || e.filename));
+    });
     window.addEventListener('unhandledrejection', (e) => showErr('PROMISE: ' + (e.reason?.message || e.reason)));
     window.addEventListener('contextmenu', (e) => e.preventDefault());
   </script>
