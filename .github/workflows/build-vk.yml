@@ -1,0 +1,31 @@
+name: Build VK Games ZIP
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build-vk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package game into root-level ZIP for VK
+        run: |
+          mkdir -p vk_build
+          cp index.html vk_build/
+          cp -r src libs vk_build/
+          for dir in assets audio images img sounds styles css; do
+            if [ -d "$dir" ]; then cp -r "$dir" vk_build/; fi
+          done
+          cd vk_build
+          zip -r ../rocklab-vk.zip .
+
+      - name: Upload VK Games ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocklab-vk-build
+          path: rocklab-vk.zip
