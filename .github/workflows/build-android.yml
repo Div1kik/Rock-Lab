@@ -33,6 +33,7 @@ jobs:
             --exclude .github \
             --exclude node_modules \
             --exclude android \
+            --exclude android-native \
             --exclude "*.md"
           cd www && zip -r ../RockLab-Web.zip . && cd ..
 
@@ -63,8 +64,13 @@ jobs:
           mkdir -p "${{ github.workspace }}/android/app"
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > "${{ github.workspace }}/android/app/release-key.jks"
 
-      - name: Configure Android orientation
+      - name: Configure Android manifest, version 1.1 and MainActivity
         run: |
+          sed -i 's|versionCode 1|versionCode 2|g' android/app/build.gradle
+          sed -i 's|versionName "1.0"|versionName "1.1"|g' android/app/build.gradle
+          if ! grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml; then
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n\n    <application|g' android/app/src/main/AndroidManifest.xml
+          fi
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="portrait"/g' android/app/src/main/AndroidManifest.xml
           if [ -f android-native/MainActivity.java ]; then
             mkdir -p android/app/src/main/java/com/easydopamine/rocklab
@@ -88,7 +94,7 @@ jobs:
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: rocklab-builds
+          name: rocklab-v1.1-builds
           path: |
             RockLab-Web.zip
             android/app/build/outputs/apk/release/*.apk
