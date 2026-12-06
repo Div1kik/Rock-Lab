@@ -72,6 +72,10 @@ jobs:
           sed -i 's|mavenCentral()|mavenCentral()\n        maven { url "https://android-sdk.is.yandex.ru/" }|g' android/build.gradle
           sed -i 's|dependencies {|dependencies {\n    implementation "com.yandex.android:mobileads:7.9.0"|g' android/app/build.gradle
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="portrait"/g' android/app/src/main/AndroidManifest.xml
+          if [ -f android-native/MainActivity.java ]; then
+            mkdir -p android/app/src/main/java/com/easydopamine/rocklab
+            cp android-native/MainActivity.java android/app/src/main/java/com/easydopamine/rocklab/MainActivity.java
+          fi
 
       - name: Build Signed Release APK and AAB
         env:
