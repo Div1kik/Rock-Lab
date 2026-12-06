@@ -103,6 +103,8 @@ const AD_IDS = {
   interstitial: 'R-M-20597854-2'
 };
 
+const BRIDGE_TIMEOUT_MS = 3500;
+
 class PlatformSDKService {
   constructor() {
     this.platform = 'web';
@@ -113,6 +115,26 @@ class PlatformSDKService {
     this.interstitialCooldownMs = 270000;
     this._rewardedCallback = null;
     this._interstitialCallback = null;
+    this._rewardedTimer = null;
+    this._interstitialTimer = null;
+  }
+
+  _clearRewardedTimer() {
+    if (this._rewardedTimer) {
+      clearTimeout(this._rewardedTimer);
+      this._rewardedTimer = null;
+    }
+  }
+
+  _clearInterstitialTimer() {
+    if (this._interstitialTimer) {
+      clearTimeout(this._interstitialTimer);
+      this._interstitialTimer = null;
+    }
+  }
+
+  _getAndroidBridge() {
+    return window.AndroidBridge || window.androidBridge || null;
   }
 
   init() {
@@ -127,6 +149,7 @@ class PlatformSDKService {
     }
 
     window.__onAndroidRewardedResult = (rewarded) => {
+      this._clearRewardedTimer();
       const cb = this._rewardedCallback;
       this._rewardedCallback = null;
       if (typeof cb === 'function') {
@@ -135,6 +158,7 @@ class PlatformSDKService {
     };
 
     window.__onAndroidInterstitialClosed = () => {
+      this._clearInterstitialTimer();
       const cb = this._interstitialCallback;
       this._interstitialCallback = null;
       if (typeof cb === 'function') {
@@ -159,7 +183,12 @@ class PlatformSDKService {
   }
 
   showRewarded(onRewarded, onSkippedOrFailed) {
+    let settled = false;
     const finish = (granted) => {
+      if (settled) return;
+      settled = true;
+      this._clearRewardedTimer();
+      this._rewardedCallback = null;
       if (granted) {
         if (typeof onRewarded === 'function') onRewarded();
       } else if (typeof onSkippedOrFailed === 'function') {
@@ -167,12 +196,20 @@ class PlatformSDKService {
       }
     };
 
-    if (this.platform === 'android' && window.AndroidBridge && typeof window.AndroidBridge.showRewarded === 'function') {
+    const bridge = this._getAndroidBridge();
+    const hasNativeRewarded = Boolean(bridge && typeof bridge.showRewarded === 'function');
+
+    if ((this.platform === 'android' || hasNativeRewarded) && hasNativeRewarded) {
       this._rewardedCallback = (granted) => finish(granted);
+      this._rewardedTimer = setTimeout(() => {
+        finish(false);
+      }, BRIDGE_TIMEOUT_MS);
+
       try {
-        window.AndroidBridge.showRewarded(AD_IDS.rewarded);
+        bridge.showRewarded(AD_IDS.rewarded);
         return;
       } catch (_err) {
+        this._clearRewardedTimer();
         this._rewardedCallback = null;
       }
     }
@@ -181,18 +218,31 @@ class PlatformSDKService {
   }
 
   showInterstitial(onClosed) {
+    let settled = false;
     const done = () => {
+      if (settled) return;
+      settled = true;
+      this._clearInterstitialTimer();
+      this._interstitialCallback = null;
       this.lastInterstitialTime = Date.now();
       this.contractsSinceAd = 0;
       if (typeof onClosed === 'function') onClosed();
     };
 
-    if (this.platform === 'android' && window.AndroidBridge && typeof window.AndroidBridge.showInterstitial === 'function') {
+    const bridge = this._getAndroidBridge();
+    const hasNativeInterstitial = Boolean(bridge && typeof bridge.showInterstitial === 'function');
+
+    if ((this.platform === 'android' || hasNativeInterstitial) && hasNativeInterstitial) {
       this._interstitialCallback = done;
+      this._interstitialTimer = setTimeout(() => {
+        done();
+      }, BRIDGE_TIMEOUT_MS);
+
       try {
-        window.AndroidBridge.showInterstitial(AD_IDS.interstitial);
+        bridge.showInterstitial(AD_IDS.interstitial);
         return;
       } catch (_err) {
+        this._clearInterstitialTimer();
         this._interstitialCallback = null;
       }
     }
