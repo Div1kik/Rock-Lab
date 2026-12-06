@@ -103,7 +103,8 @@ const AD_IDS = {
   interstitial: 'R-M-20597854-2'
 };
 
-const BRIDGE_TIMEOUT_MS = 3500;
+const REWARDED_TIMEOUT_MS = 30000;
+const INTERSTITIAL_TIMEOUT_MS = 10000;
 
 class PlatformSDKService {
   constructor() {
@@ -203,7 +204,7 @@ class PlatformSDKService {
       this._rewardedCallback = (granted) => finish(granted);
       this._rewardedTimer = setTimeout(() => {
         finish(false);
-      }, BRIDGE_TIMEOUT_MS);
+      }, REWARDED_TIMEOUT_MS);
 
       try {
         bridge.showRewarded(AD_IDS.rewarded);
@@ -236,7 +237,7 @@ class PlatformSDKService {
       this._interstitialCallback = done;
       this._interstitialTimer = setTimeout(() => {
         done();
-      }, BRIDGE_TIMEOUT_MS);
+      }, INTERSTITIAL_TIMEOUT_MS);
 
       try {
         bridge.showInterstitial(AD_IDS.interstitial);
