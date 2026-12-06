@@ -12,11 +12,15 @@ import {
   generateExpeditionContract
 } from '../data/contracts.js';
 
+const FREE_REFRESH_LIMIT = 2;
+const FREE_REFRESH_STORAGE_KEY = 'rocklab_free_refresh_v1';
+
 export class ContractsScene extends Phaser.Scene {
   constructor() {
     super('ContractsScene');
     this.contracts = [];
     this.mode = 'regular';
+    this.freeRefreshState = { date: '', count: 0 };
   }
 
   init(data) {
@@ -133,13 +137,14 @@ export class ContractsScene extends Phaser.Scene {
 
     this.cardsContainer = this.add.container(0, 0);
     this.contracts = generateContractBoard(labLvl, completed, 3);
+    this.freeRefreshState = this.getFreeRefreshState();
 
     const pendingTender = Storage.getPendingTender();
     if (pendingTender) {
       this.contracts[0] = pendingTender;
     }
 
-    this.refreshBtn = this.add.text(width / 2, height - 38, '🔄 ОБНОВИТЬ ЗАКАЗЫ (БЕСПЛАТНО)', {
+    this.refreshBtn = this.add.text(width / 2, height - 38, '', {
       fontFamily: '"Rubik", sans-serif',
       fontSize: '13px',
       fontWeight: '700',
@@ -148,11 +153,35 @@ export class ContractsScene extends Phaser.Scene {
       padding: { x: 18, y: 10 }
     }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
+    this.updateRefreshButtonLabel();
+
     this.refreshBtn.on('pointerdown', () => {
+      this.freeRefreshState = this.getFreeRefreshState();
+      const isFree = this.freeRefreshState.count < FREE_REFRESH_LIMIT;
+
       AudioManager.playClick();
-      Storage.clearPendingTender();
-      this.contracts = generateContractBoard(labLvl, completed, 3);
-      this.refreshBoard();
+      this.refreshBtn.disableInteractive();
+
+      const applyBoardRefresh = () => {
+        const curLabLvl = Storage.getLabLevel();
+        const curCompleted = Storage.getState().completedContracts;
+        Storage.clearPendingTender();
+        this.contracts = generateContractBoard(curLabLvl, curCompleted, 3);
+        this.refreshBoard();
+        this.updateRefreshButtonLabel();
+        if (this.refreshBtn && this.refreshBtn.active) {
+          this.refreshBtn.setInteractive({ useHandCursor: true });
+        }
+      };
+
+      if (isFree) {
+        this.saveFreeRefreshCount(this.freeRefreshState.count + 1);
+        applyBoardRefresh();
+      } else {
+        PlatformSDK.showInterstitial(() => {
+          applyBoardRefresh();
+        });
+      }
     });
 
     this.refreshBoard();
@@ -171,6 +200,56 @@ export class ContractsScene extends Phaser.Scene {
         badge: 'ШАГ 2/8 · ДОСКА ЗАКАЗОВ',
         text: `Обрати внимание на «Норму объекта: ≥ ${firstCnt?.reqMpa || 25} МПа».\nНажми «ВЗЯТЬ В РАБОТУ →», чтобы принять пробы в цех!`
       });
+    }
+  }
+
+  getTodayDateKey() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  getFreeRefreshState() {
+    const today = this.getTodayDateKey();
+    try {
+      const raw = localStorage.getItem(FREE_REFRESH_STORAGE_KEY);
+      if (!raw) return { date: today, count: 0 };
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.date === today) {
+        const count = Math.max(0, Math.min(FREE_REFRESH_LIMIT, Number(parsed.count) || 0));
+        return { date: today, count };
+      }
+    } catch (_err) {
+      // Игнорируем повреждённые данные и сбрасываем счётчик на сегодня
+    }
+    return { date: today, count: 0 };
+  }
+
+  saveFreeRefreshCount(nextCount) {
+    const today = this.getTodayDateKey();
+    const clamped = Math.max(0, Math.min(FREE_REFRESH_LIMIT, Number(nextCount) || 0));
+    this.freeRefreshState = { date: today, count: clamped };
+    try {
+      localStorage.setItem(FREE_REFRESH_STORAGE_KEY, JSON.stringify(this.freeRefreshState));
+    } catch (_err) {
+      // Игнорируем ошибку записи в localStorage
+    }
+  }
+
+  updateRefreshButtonLabel() {
+    if (!this.refreshBtn || !this.refreshBtn.active) return;
+    this.freeRefreshState = this.getFreeRefreshState();
+    const left = Math.max(0, FREE_REFRESH_LIMIT - this.freeRefreshState.count);
+    if (left > 0) {
+      this.refreshBtn.setText(`🔄 ОБНОВИТЬ ЗАКАЗЫ (БЕСПЛАТНО · ${left}/${FREE_REFRESH_LIMIT})`);
+      this.refreshBtn.setColor('#e2e8f0');
+      this.refreshBtn.setBackgroundColor('#334155');
+    } else {
+      this.refreshBtn.setText('🎬 ОБНОВИТЬ ЗАКАЗЫ (РЕКЛАМА)');
+      this.refreshBtn.setColor('#0f172a');
+      this.refreshBtn.setBackgroundColor('#38bdf8');
     }
   }
 
@@ -317,6 +396,9 @@ export class ContractsScene extends Phaser.Scene {
     this.expTabBtn.setBackgroundColor(this.mode === 'expeditions' ? '#34d399' : '#1e293b');
 
     this.refreshBtn.setVisible(this.mode === 'regular');
+    if (this.mode === 'regular') {
+      this.updateRefreshButtonLabel();
+    }
 
     if (this.mode === 'mega') {
       this.renderMegaProjects();
