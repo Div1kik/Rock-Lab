@@ -1,403 +1,381 @@
-import { AudioManager } from './AudioManager.js';
+import { Storage } from './Storage.js';
 
-const withTimeout = (promise, ms = 600) =>
-  Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
-  ]);
-
-// Опционально: вставь URL и anon-key своего проекта Supabase для единого кросс-платформенного топа (VK + RuStore + Google Play)
 const CLOUD_CONFIG = {
-  url: '', // например: 'https://xyzcompany.supabase.co'
-  anonKey: ''
+  url: 'https://oybvcejgsooezgdcidnc.supabase.co',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im95YnZjZWpnc29vZXpnZGNpZG5jIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1MjUwNDIsImV4cCI6MjExMjEwMTA0Mn0.AnVk16GR8ypeIXIfPQw4D3zvtJe-jhz3T86gbaqqPOU'
 };
 
-// Стартовые профили коллег-геологов для гостевого режима и таблицы лидеров (дополняются реальными игроками)
 const SEED_LABS = [
   {
-    playerId: 'npc_norilsk_01',
-    name: 'Инж. Арктик-Гео',
-    score: 2850,
-    reputation: 145,
+    playerId: 'seed_norilsk_01',
+    name: 'ТаймырГеоТест',
+    score: 1480,
+    reputation: 46,
     labLevel: 5,
     completedMegas: 4,
     snapshot: {
       labLevel: 5,
       theme: 'arctic',
       skin: 'arctic',
-      decor: ['cooler', 'plants', 'geomap', 'neon', 'robo_arm', 'robo_rover', 'robo_dog', 'robo_humanoid'],
-      rnd: ['rnd_gold_press', 'branch_norilsk', 'branch_ural', 'branch_shelf'],
-      displayedGems: ['diamond_kimberlite', 'native_gold', 'malachite', 'amethyst'],
+      decor: ['geomap', 'cooler', 'plants', 'robo_rover', 'robo_dog'],
+      rnd: ['rnd_gold_press', 'rnd_iso_center', 'branch_norilsk', 'branch_ural'],
       completedMegas: ['mega_bridge', 'mega_metro', 'mega_tower', 'mega_dam'],
+      displayedGems: ['diamond_kimberlite', 'native_gold', 'pyrite', 'quartz'],
       staffCount: 3
     }
   },
   {
-    playerId: 'npc_ural_02',
-    name: 'УралНедра · Лаб №4',
-    score: 1940,
-    reputation: 98,
+    playerId: 'seed_ural_02',
+    name: 'УралСкалаЛаб',
+    score: 1120,
+    reputation: 34,
     labLevel: 4,
     completedMegas: 2,
     snapshot: {
       labLevel: 4,
       theme: 'loft',
       skin: 'miner',
-      decor: ['cooler', 'lounge_sofa', 'archive_desk', 'robo_arm', 'robo_dog'],
-      rnd: ['branch_norilsk', 'branch_ural'],
-      displayedGems: ['malachite', 'amethyst', 'ammonite', 'quartz'],
+      decor: ['geomap', 'plants', 'archive_desk', 'robo_arm'],
+      rnd: ['rnd_iso_center', 'branch_ural'],
       completedMegas: ['mega_bridge', 'mega_metro'],
+      displayedGems: ['malachite', 'amethyst', 'agate', 'calcite'],
       staffCount: 2
     }
   },
   {
-    playerId: 'npc_atlant_03',
-    name: 'Академик Кернов',
-    score: 3420,
-    reputation: 180,
-    labLevel: 5,
-    completedMegas: 4,
-    snapshot: {
-      labLevel: 5,
-      theme: 'gold',
-      skin: 'gold',
-      decor: ['cooler', 'plants', 'lounge_sofa', 'archive_desk', 'geomap', 'neon', 'robo_arm', 'robo_rover', 'robo_dog', 'robo_humanoid'],
-      rnd: ['rnd_gold_press', 'branch_norilsk', 'branch_ural', 'branch_shelf'],
-      displayedGems: ['diamond_kimberlite', 'native_gold', 'pyrite', 'calcite'],
-      completedMegas: ['mega_bridge', 'mega_metro', 'mega_tower', 'mega_dam'],
-      staffCount: 3
-    }
-  },
-  {
-    playerId: 'npc_cyber_04',
-    name: 'КиберНИИ-2099',
-    score: 1480,
-    reputation: 74,
-    labLevel: 4,
-    completedMegas: 1,
-    snapshot: {
-      labLevel: 4,
-      theme: 'cyber',
-      skin: 'robots',
-      decor: ['neon', 'geomap', 'robo_arm', 'robo_rover', 'robo_humanoid'],
-      rnd: ['branch_norilsk'],
-      displayedGems: ['quartz', 'agate', 'pyrite', 'calcite'],
-      completedMegas: ['mega_bridge'],
-      staffCount: 2
-    }
-  },
-  {
-    playerId: 'npc_minion_05',
-    name: 'Банана-Геотех',
-    score: 960,
-    reputation: 52,
+    playerId: 'seed_krasnodar_03',
+    name: 'ЮгИнжГрунт',
+    score: 790,
+    reputation: 24,
     labLevel: 3,
     completedMegas: 1,
     snapshot: {
       labLevel: 3,
       theme: 'default',
-      skin: 'minions',
-      decor: ['cooler', 'plants', 'lounge_sofa'],
-      rnd: [],
-      displayedGems: ['agate', 'pyrite', 'calcite'],
+      skin: 'default',
+      decor: ['plants', 'lounge_sofa'],
+      rnd: ['branch_norilsk'],
       completedMegas: ['mega_bridge'],
+      displayedGems: ['ammonite', 'quartz', 'calcite'],
       staffCount: 1
+    }
+  },
+  {
+    playerId: 'seed_volga_04',
+    name: 'ВолгаКернСервис',
+    score: 490,
+    reputation: 16,
+    labLevel: 2,
+    completedMegas: 0,
+    snapshot: {
+      labLevel: 2,
+      theme: 'default',
+      skin: 'default',
+      decor: ['cooler'],
+      rnd: [],
+      completedMegas: [],
+      displayedGems: ['calcite', 'pyrite'],
+      staffCount: 0
+    }
+  },
+  {
+    playerId: 'seed_baikal_05',
+    name: 'БайкалГеотех',
+    score: 260,
+    reputation: 12,
+    labLevel: 1,
+    completedMegas: 0,
+    snapshot: {
+      labLevel: 1,
+      theme: 'default',
+      skin: 'default',
+      decor: [],
+      rnd: [],
+      completedMegas: [],
+      displayedGems: ['calcite'],
+      staffCount: 0
     }
   }
 ];
 
-class PlatformSDKManager {
+const AD_IDS = {
+  rewarded: 'R-M-20597854-1',
+  interstitial: 'R-M-20597854-2'
+};
+
+class PlatformSDKService {
   constructor() {
-    this.platform = 'web'; // 'vk' | 'yandex' | 'android' | 'web'
-    this.sdk = null;
-    this.yaLeaderboard = null;
-    this.initialized = false;
-    this.isAdShowing = false;
-    this.lastInterstitialTime = 0;
-    this.contractsSinceAd = 0;
-    this.playerName = null;
-  }
-
-  async init() {
-    if (this.initialized) return;
-
-    // 1. VK Игры
-    if (typeof window !== 'undefined' && window.vkBridge) {
-      try {
-        await withTimeout(window.vkBridge.send('VKWebAppInit'), 500);
-        this.platform = 'vk';
-        this.sdk = window.vkBridge;
-        this.sdk.send('VKWebAppCheckNativeAds', { ad_format: 'reward' }).catch(() => {});
-        this.sdk.send('VKWebAppCheckNativeAds', { ad_format: 'interstitial' }).catch(() => {});
-        this.sdk.send('VKWebAppGetUserInfo').then((u) => {
-          if (u?.first_name) this.playerName = `${u.first_name} ${u.last_name ? u.last_name[0] + '.' : ''}`.trim();
-        }).catch(() => {});
-        this.initialized = true;
-        return;
-      } catch {}
-    }
-
-    // 2. Яндекс Игры
-    if (typeof window !== 'undefined' && window.YaGames) {
-      try {
-        this.sdk = await withTimeout(window.YaGames.init(), 900);
-        this.platform = 'yandex';
-        if (this.sdk.getLeaderboards) {
-          this.sdk.getLeaderboards().then((lb) => { this.yaLeaderboard = lb; }).catch(() => {});
-        }
-        if (this.sdk.getPlayer) {
-          this.sdk.getPlayer({ scopes: false }).then((p) => {
-            const name = p.getName();
-            if (name) this.playerName = name;
-          }).catch(() => {});
-        }
-        this.initialized = true;
-        return;
-      } catch {}
-    }
-
-    // 3. Нативный Android (RuStore / Google Play через Capacitor или Android WebView Bridge)
-    if (
-      typeof window !== 'undefined' &&
-      (window.Capacitor?.isNativePlatform?.() || window.AndroidBridge || /wv\)/i.test(navigator.userAgent))
-    ) {
-      this.platform = 'android';
-      this.sdk = window.AndroidBridge || window.Capacitor || null;
-      this.initialized = true;
-      return;
-    }
-
-    // 4. Обычный браузер / GitHub Pages
     this.platform = 'web';
-    this.initialized = true;
+    this.playerName = 'Инженер';
+    this.contractsSinceAd = 0;
+    this.lastInterstitialTime = 0;
+    this.interstitialMinContracts = 4;
+    this.interstitialCooldownMs = 270000;
+    this._rewardedCallback = null;
+    this._interstitialCallback = null;
   }
 
-  getPlatformName() {
-    return this.platform;
+  init() {
+    this.playerName = Storage.getPlayerName();
+    if (window.Capacitor && typeof window.Capacitor.getPlatform === 'function') {
+      const capPlat = window.Capacitor.getPlatform();
+      if (capPlat === 'android' || capPlat === 'ios') {
+        this.platform = capPlat;
+      }
+    } else if (/android/i.test(navigator.userAgent || '')) {
+      this.platform = 'android';
+    }
+
+    window.__onAndroidRewardedResult = (rewarded) => {
+      const cb = this._rewardedCallback;
+      this._rewardedCallback = null;
+      if (typeof cb === 'function') {
+        cb(Boolean(rewarded));
+      }
+    };
+
+    window.__onAndroidInterstitialClosed = () => {
+      const cb = this._interstitialCallback;
+      this._interstitialCallback = null;
+      if (typeof cb === 'function') {
+        cb();
+      }
+    };
   }
 
-  notifyLoadingReady() {
-    if (this.platform === 'yandex' && this.sdk?.features?.LoadingAPI) {
-      this.sdk.features.LoadingAPI.ready();
+  getAdIds() {
+    return { ...AD_IDS };
+  }
+
+  isTutorialInProgress() {
+    try {
+      const raw = localStorage.getItem('rocklab_save_v1');
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return Boolean(parsed && parsed.tutorialActive);
+    } catch (_e) {
+      return false;
     }
   }
 
-  // =========================================================================
-  // РЕКЛАМА (VK + Яндекс + Android/RuStore/Google Play + Защита от зависания)
-  // =========================================================================
-  showRewarded(onReward, onClose = null) {
-    if (this.isAdShowing) return;
+  showRewarded(onRewarded, onSkippedOrFailed) {
+    const finish = (granted) => {
+      if (granted) {
+        if (typeof onRewarded === 'function') onRewarded();
+      } else if (typeof onSkippedOrFailed === 'function') {
+        onSkippedOrFailed();
+      }
+    };
 
-    if (this.platform === 'vk' && this.sdk) {
-      this.isAdShowing = true;
-      AudioManager.suspendForAd();
-      this.sdk.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
-        .then((res) => {
-          this.isAdShowing = false;
-          AudioManager.resumeAfterAd();
-          const ok = Boolean(res && res.result);
-          if (ok && typeof onReward === 'function') onReward();
-          if (typeof onClose === 'function') onClose(ok);
-          this.sdk.send('VKWebAppCheckNativeAds', { ad_format: 'reward' }).catch(() => {});
-        })
-        .catch(() => {
-          this.isAdShowing = false;
-          AudioManager.resumeAfterAd();
-          if (typeof onClose === 'function') onClose(false);
-        });
-      return;
-    }
-
-    if (this.platform === 'yandex' && this.sdk?.adv) {
-      this.isAdShowing = true;
-      AudioManager.suspendForAd();
-      let rewarded = false;
-      this.sdk.adv.showRewardedVideo({
-        callbacks: {
-          onRewarded: () => { rewarded = true; },
-          onClose: () => {
-            this.isAdShowing = false;
-            AudioManager.resumeAfterAd();
-            if (rewarded && typeof onReward === 'function') onReward();
-            if (typeof onClose === 'function') onClose(rewarded);
-          },
-          onError: () => {
-            this.isAdShowing = false;
-            AudioManager.resumeAfterAd();
-            if (typeof onClose === 'function') onClose(false);
-          }
-        }
-      });
-      return;
-    }
-
-    // Нативный мостик для RuStore / Google Play (Yandex Mobile Ads / AdMob)
-    if (this.platform === 'android' && typeof window !== 'undefined') {
-      if (typeof window.AndroidBridge?.showRewarded === 'function') {
-        this.isAdShowing = true;
-        AudioManager.suspendForAd();
-        window.__onAndroidRewardedResult = (ok) => {
-          this.isAdShowing = false;
-          AudioManager.resumeAfterAd();
-          if (ok && typeof onReward === 'function') onReward();
-          if (typeof onClose === 'function') onClose(Boolean(ok));
-        };
-        window.AndroidBridge.showRewarded();
+    if (this.platform === 'android' && window.AndroidBridge && typeof window.AndroidBridge.showRewarded === 'function') {
+      this._rewardedCallback = (granted) => finish(granted);
+      try {
+        window.AndroidBridge.showRewarded(AD_IDS.rewarded);
         return;
+      } catch (_err) {
+        this._rewardedCallback = null;
       }
     }
 
-    // Fallback для веба и тестовых сборок без рекламного SDK
-    if (typeof onReward === 'function') onReward();
-    if (typeof onClose === 'function') onClose(true);
+    this.showSimulatedAdModal('Реклама за вознаграждение', () => finish(true));
+  }
+
+  showInterstitial(onClosed) {
+    const done = () => {
+      this.lastInterstitialTime = Date.now();
+      this.contractsSinceAd = 0;
+      if (typeof onClosed === 'function') onClosed();
+    };
+
+    if (this.platform === 'android' && window.AndroidBridge && typeof window.AndroidBridge.showInterstitial === 'function') {
+      this._interstitialCallback = done;
+      try {
+        window.AndroidBridge.showInterstitial(AD_IDS.interstitial);
+        return;
+      } catch (_err) {
+        this._interstitialCallback = null;
+      }
+    }
+
+    this.showSimulatedAdModal('Межстраничный блок', done);
   }
 
   onContractFinished() {
     this.contractsSinceAd += 1;
+    if (this.isTutorialInProgress()) return;
+
     const now = Date.now();
-    if (this.contractsSinceAd >= 2 && now - this.lastInterstitialTime > 150000) {
+    const cooldownPassed = now - this.lastInterstitialTime >= this.interstitialCooldownMs;
+    const enoughContracts = this.contractsSinceAd >= this.interstitialMinContracts;
+
+    if (enoughContracts && cooldownPassed) {
       this.showInterstitial();
     }
   }
 
-  showInterstitial() {
-    if (this.isAdShowing) return;
+  showSimulatedAdModal(label, onDone) {
+    let secondsLeft = 3;
+    const overlay = document.createElement('div');
+    overlay.style.cssText = [
+      'position:fixed',
+      'inset:0',
+      'z-index:99999',
+      'background:rgba(9,13,22,0.94)',
+      'display:flex',
+      'flex-direction:column',
+      'align-items:center',
+      'justify-content:center',
+      'color:#f8fafc',
+      'font-family:"Rubik",sans-serif',
+      'text-align:center',
+      'padding:24px'
+    ].join(';');
 
-    if (this.platform === 'vk' && this.sdk) {
-      this.isAdShowing = true;
-      AudioManager.suspendForAd();
-      this.sdk.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' })
-        .then(() => {
-          this.isAdShowing = false;
-          this.lastInterstitialTime = Date.now();
-          this.contractsSinceAd = 0;
-          AudioManager.resumeAfterAd();
-        })
-        .catch(() => {
-          this.isAdShowing = false;
-          AudioManager.resumeAfterAd();
-        });
-      return;
-    }
+    const badge = document.createElement('div');
+    badge.textContent = 'EASY DOPAMINE · РСЯ';
+    badge.style.cssText = 'font-size:11px;letter-spacing:2px;color:#38bdf8;margin-bottom:10px;font-weight:700;';
 
-    if (this.platform === 'yandex' && this.sdk?.adv) {
-      this.isAdShowing = true;
-      AudioManager.suspendForAd();
-      this.sdk.adv.showFullscreenAdv({
-        callbacks: {
-          onClose: () => {
-            this.isAdShowing = false;
-            this.lastInterstitialTime = Date.now();
-            this.contractsSinceAd = 0;
-            AudioManager.resumeAfterAd();
-          },
-          onError: () => {
-            this.isAdShowing = false;
-            AudioManager.resumeAfterAd();
-          }
-        }
-      });
-      return;
-    }
+    const title = document.createElement('div');
+    title.textContent = label;
+    title.style.cssText = 'font-size:20px;font-weight:700;color:#facc15;margin-bottom:8px;';
 
-    if (this.platform === 'android' && typeof window?.AndroidBridge?.showInterstitial === 'function') {
-      this.isAdShowing = true;
-      AudioManager.suspendForAd();
-      window.__onAndroidInterstitialClosed = () => {
-        this.isAdShowing = false;
-        this.lastInterstitialTime = Date.now();
-        this.contractsSinceAd = 0;
-        AudioManager.resumeAfterAd();
-      };
-      window.AndroidBridge.showInterstitial();
-    }
+    const timerTxt = document.createElement('div');
+    timerTxt.textContent = `Награда будет начислена через ${secondsLeft} сек...`;
+    timerTxt.style.cssText = 'font-size:14px;color:#cbd5e1;margin-bottom:20px;';
+
+    const skipBtn = document.createElement('button');
+    skipBtn.textContent = 'ЗАБРАТЬ НАГРАДУ';
+    skipBtn.disabled = true;
+    skipBtn.style.cssText = [
+      'padding:11px 22px',
+      'border:none',
+      'border-radius:10px',
+      'font-size:14px',
+      'font-weight:700',
+      'background:#475569',
+      'color:#94a3b8',
+      'cursor:not-allowed'
+    ].join(';');
+
+    let finished = false;
+    const completeOnce = () => {
+      if (finished) return;
+      finished = true;
+      clearInterval(iv);
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      if (typeof onDone === 'function') onDone();
+    };
+
+    skipBtn.addEventListener('click', completeOnce);
+    overlay.appendChild(badge);
+    overlay.appendChild(title);
+    overlay.appendChild(timerTxt);
+    overlay.appendChild(skipBtn);
+    document.body.appendChild(overlay);
+
+    const iv = setInterval(() => {
+      secondsLeft -= 1;
+      if (secondsLeft > 0) {
+        timerTxt.textContent = `Награда будет начислена через ${secondsLeft} сек...`;
+      } else {
+        clearInterval(iv);
+        timerTxt.textContent = 'Просмотр засчитан!';
+        skipBtn.disabled = false;
+        skipBtn.style.background = '#22c55e';
+        skipBtn.style.color = '#0f172a';
+        skipBtn.style.cursor = 'pointer';
+      }
+    }, 1000);
   }
 
-  // =========================================================================
-  // ТАБЛИЦА ЛИДЕРОВ И СНИМКИ ЛАБОРАТОРИЙ ДЛЯ ГОСТЕВОГО РЕЖИМА
-  // =========================================================================
+  isCloudEnabled() {
+    return Boolean(
+      CLOUD_CONFIG.url &&
+      CLOUD_CONFIG.anonKey &&
+      !CLOUD_CONFIG.url.includes('YOUR-PROJECT')
+    );
+  }
+
   async submitLabProfile(profile) {
-    // 1. Отправка в Яндекс Лидерборд (если запущено на Яндекс Играх)
-    if (this.platform === 'yandex' && this.yaLeaderboard) {
-      try {
-        await this.yaLeaderboard.setLeaderboardScore('rocklab_rating', Math.round(profile.score));
-      } catch {}
-    }
+    if (!this.isCloudEnabled() || !profile || !profile.playerId) return false;
+    try {
+      const endpoint = `${CLOUD_CONFIG.url}/rest/v1/rocklab_leaderboard?on_conflict=player_id`;
+      const payload = {
+        player_id: profile.playerId,
+        name: profile.name,
+        score: profile.score,
+        reputation: profile.reputation,
+        lab_level: profile.labLevel,
+        completed_megas: profile.completedMegas,
+        snapshot: profile.snapshot || {},
+        updated_at: new Date().toISOString()
+      };
 
-    // 2. Отправка в общий облачный бэкенд (если задан CLOUD_CONFIG)
-    if (CLOUD_CONFIG.url && CLOUD_CONFIG.anonKey) {
-      try {
-        await fetch(`${CLOUD_CONFIG.url}/rest/v1/rocklab_leaderboard`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: CLOUD_CONFIG.anonKey,
-            Authorization: `Bearer ${CLOUD_CONFIG.anonKey}`,
-            Prefer: 'resolution=merge-duplicates'
-          },
-          body: JSON.stringify({
-            player_id: profile.playerId,
-            name: profile.name,
-            score: Math.round(profile.score),
-            reputation: profile.reputation,
-            lab_level: profile.labLevel,
-            completed_megas: profile.completedMegas,
-            snapshot: profile.snapshot,
-            updated_at: new Date().toISOString()
-          })
-        });
-      } catch {}
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': CLOUD_CONFIG.anonKey,
+          'Authorization': `Bearer ${CLOUD_CONFIG.anonKey}`,
+          'Prefer': 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify(payload)
+      });
+      return res.ok;
+    } catch (_err) {
+      return false;
     }
   }
 
-  async fetchLeaderboard(localPlayerProfile) {
-    let entries = [...SEED_LABS];
+  async fetchLeaderboard(myProfile) {
+    const merged = new Map();
 
-    // Подтягиваем реальные записи из облака (если настроено)
-    if (CLOUD_CONFIG.url && CLOUD_CONFIG.anonKey) {
+    SEED_LABS.forEach((item) => {
+      merged.set(item.playerId, { ...item, isSelf: false });
+    });
+
+    if (this.isCloudEnabled()) {
       try {
-        const res = await withTimeout(
-          fetch(
-            `${CLOUD_CONFIG.url}/rest/v1/rocklab_leaderboard?select=*&order=score.desc&limit=25`,
-            {
-              headers: {
-                apikey: CLOUD_CONFIG.anonKey,
-                Authorization: `Bearer ${CLOUD_CONFIG.anonKey}`
-              }
-            }
-          ),
-          1800
-        );
+        const endpoint = `${CLOUD_CONFIG.url}/rest/v1/rocklab_leaderboard?select=player_id,name,score,reputation,lab_level,completed_megas,snapshot&order=score.desc&limit=50`;
+        const res = await fetch(endpoint, {
+          headers: {
+            'apikey': CLOUD_CONFIG.anonKey,
+            'Authorization': `Bearer ${CLOUD_CONFIG.anonKey}`
+          }
+        });
+
         if (res.ok) {
           const rows = await res.json();
-          if (Array.isArray(rows) && rows.length > 0) {
-            entries = rows.map((r) => ({
-              playerId: r.player_id,
-              name: r.name,
-              score: r.score,
-              reputation: r.reputation,
-              labLevel: r.lab_level,
-              completedMegas: r.completed_megas,
-              snapshot: r.snapshot
-            }));
+          if (Array.isArray(rows)) {
+            rows.forEach((r) => {
+              if (!r.player_id) return;
+              merged.set(r.player_id, {
+                playerId: r.player_id,
+                name: r.name || 'Лаборатория',
+                score: Number(r.score) || 0,
+                reputation: Number(r.reputation) || 10,
+                labLevel: Number(r.lab_level) || 1,
+                completedMegas: Number(r.completed_megas) || 0,
+                snapshot: r.snapshot || {},
+                isSelf: myProfile ? r.player_id === myProfile.playerId : false
+              });
+            });
           }
         }
-      } catch {}
-    }
-
-    // Добавляем или обновляем самого игрока в общем списке
-    if (localPlayerProfile) {
-      const idx = entries.findIndex((e) => e.playerId === localPlayerProfile.playerId);
-      if (idx >= 0) {
-        entries[idx] = { ...localPlayerProfile, isSelf: true };
-      } else {
-        entries.push({ ...localPlayerProfile, isSelf: true });
+      } catch (_err) {
+        // При отсутствии сети остаётся локальный список и текущий игрок
       }
     }
 
-    entries.sort((a, b) => b.score - a.score);
-    return entries;
+    if (myProfile && myProfile.playerId) {
+      merged.set(myProfile.playerId, {
+        ...myProfile,
+        isSelf: true
+      });
+    }
+
+    return Array.from(merged.values()).sort((a, b) => (b.score || 0) - (a.score || 0));
   }
 }
 
-export const PlatformSDK = new PlatformSDKManager();
+export const PlatformSDK = new PlatformSDKService();
