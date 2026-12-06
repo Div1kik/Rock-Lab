@@ -64,10 +64,15 @@ jobs:
           mkdir -p "${{ github.workspace }}/android/app"
           echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > "${{ github.workspace }}/android/app/release-key.jks"
 
-      - name: Configure Android manifest, version 1.1 and MainActivity
+      - name: Configure Android manifest, Yandex SDK, version 1.1 and MainActivity
         run: |
           sed -i 's|versionCode 1|versionCode 2|g' android/app/build.gradle
           sed -i 's|versionName "1.0"|versionName "1.1"|g' android/app/build.gradle
+          if [ -f android/settings.gradle ]; then
+            sed -i 's|mavenCentral()|mavenCentral()\n        maven { url "https://android-sdk.is.yandex.ru/" }|g' android/settings.gradle
+          fi
+          sed -i 's|mavenCentral()|mavenCentral()\n        maven { url "https://android-sdk.is.yandex.ru/" }|g' android/build.gradle
+          sed -i 's|dependencies {|dependencies {\n    implementation "com.yandex.android:mobileads:7.9.0"|g' android/app/build.gradle
           if ! grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml; then
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n\n    <application|g' android/app/src/main/AndroidManifest.xml
           fi
