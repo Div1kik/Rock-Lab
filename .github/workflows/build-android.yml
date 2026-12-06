@@ -60,7 +60,7 @@ jobs:
 
       - name: Restore release keystore from secret
         run: |
-          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > release-key.jks
+          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > android/release-key.jks
 
       - name: Configure Yandex SDK, MainActivity bridge and version 1.1
         run: |
@@ -86,7 +86,7 @@ jobs:
         run: |
           cd android
           ./gradlew assembleRelease bundleRelease \
-            -Pandroid.injected.signing.store.file="../${KEYSTORE_FILE}" \
+            -Pandroid.injected.signing.store.file="${KEYSTORE_FILE}" \
             -Pandroid.injected.signing.store.password="${KEYSTORE_PASS}" \
             -Pandroid.injected.signing.key.alias="${KEY_ALIAS}" \
             -Pandroid.injected.signing.key.password="${KEY_PASS}"
