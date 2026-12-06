@@ -58,32 +58,40 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Lock portrait orientation in AndroidManifest
+      - name: Restore release keystore from secret
         run: |
+          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > release-key.jks
+
+      - name: Configure Yandex SDK, MainActivity bridge and version 1.1
+        run: |
+          sed -i 's|versionCode 1|versionCode 2|g' android/app/build.gradle
+          sed -i 's|versionName "1.0"|versionName "1.1"|g' android/app/build.gradle
+          if [ -f android/settings.gradle ]; then
+            sed -i 's|mavenCentral()|mavenCentral()\n        maven { url "https://android-sdk.is.yandex.ru/" }|g' android/settings.gradle
+          fi
+          sed -i 's|mavenCentral()|mavenCentral()\n        maven { url "https://android-sdk.is.yandex.ru/" }|g' android/build.gradle
+          sed -i 's|dependencies {|dependencies {\n    implementation "com.yandex.android:mobileads:7.9.0"|g' android/app/build.gradle
           sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="portrait"/g' android/app/src/main/AndroidManifest.xml
 
-      - name: Generate release keystore
-        run: |
-          keytool -genkey -v -keystore release-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias rocklab -storepass RockLab2026 -keypass RockLab2026 -dname "CN=EasyDopamine, OU=Games, O=EasyDopamine, L=SPB, S=SPB, C=RU"
-
       - name: Build Signed Release APK and AAB
+        env:
+          KEYSTORE_FILE: release-key.jks
+          KEYSTORE_PASS: RockLab2026
+          KEY_ALIAS: rocklab
+          KEY_PASS: RockLab2026
         run: |
           cd android
-          chmod +x gradlew
-          ./gradlew assembleRelease bundleRelease
-          cd ..
-          BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
-          $BUILD_TOOLS/zipalign -v -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk RockLab-aligned.apk
-          $BUILD_TOOLS/apksigner sign --ks release-key.jks --ks-pass pass:RockLab2026 --key-pass pass:RockLab2026 --out RockLab-release.apk RockLab-aligned.apk
-          jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 -keystore release-key.jks -storepass RockLab2026 -keypass RockLab2026 android/app/build/outputs/bundle/release/app-release.aab rocklab
-          cp android/app/build/outputs/bundle/release/app-release.aab RockLab-release.aab
+          ./gradlew assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file="../${KEYSTORE_FILE}" \
+            -Pandroid.injected.signing.store.password="${KEYSTORE_PASS}" \
+            -Pandroid.injected.signing.key.alias="${KEY_ALIAS}" \
+            -Pandroid.injected.signing.key.password="${KEY_PASS}"
 
-      - name: Upload APK, AAB, Web ZIP and Keystore
+      - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: RockLab-All-Builds
+          name: rocklab-v1.1-builds
           path: |
-            RockLab-release.apk
-            RockLab-release.aab
             RockLab-Web.zip
-            release-key.jks
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
