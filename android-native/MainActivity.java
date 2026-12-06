@@ -21,23 +21,51 @@ import com.yandex.mobile.ads.rewarded.RewardedAdLoader;
 public class MainActivity extends BridgeActivity {
     private RewardedAdLoader rewardedLoader;
     private InterstitialAdLoader interstitialLoader;
+    private boolean bridgeAttached = false;
+    private boolean sdkInitialized = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        MobileAds.initialize(this, () -> {});
-        rewardedLoader = new RewardedAdLoader(this);
-        interstitialLoader = new InterstitialAdLoader(this);
+        initAdsAndBridgeSafely();
+    }
 
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().addJavascriptInterface(new AdBridge(), "AndroidBridge");
+    @Override
+    public void onStart() {
+        super.onStart();
+        initAdsAndBridgeSafely();
+    }
+
+    private void initAdsAndBridgeSafely() {
+        try {
+            if (!sdkInitialized) {
+                MobileAds.initialize(this, () -> {});
+                rewardedLoader = new RewardedAdLoader(this);
+                interstitialLoader = new InterstitialAdLoader(this);
+                sdkInitialized = true;
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+
+        try {
+            if (!bridgeAttached && getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().addJavascriptInterface(new AdBridge(), "AndroidBridge");
+                bridgeAttached = true;
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
         }
     }
 
     private void notifyWeb(String jsCall) {
         runOnUiThread(() -> {
-            if (getBridge() != null && getBridge().getWebView() != null) {
-                getBridge().getWebView().evaluateJavascript(jsCall, null);
+            try {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().evaluateJavascript(jsCall, null);
+                }
+            } catch (Throwable t) {
+                t.printStackTrace();
             }
         });
     }
@@ -46,86 +74,104 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void showRewarded(String adUnitId) {
             runOnUiThread(() -> {
+                if (rewardedLoader == null) {
+                    notifyWeb("window.__onAndroidRewardedResult(false)");
+                    return;
+                }
                 final boolean[] rewardedFlag = {false};
-                rewardedLoader.setAdLoadListener(new RewardedAdLoadListener() {
-                    @Override
-                    public void onAdLoaded(RewardedAd ad) {
-                        ad.setAdEventListener(new RewardedAdEventListener() {
-                            @Override
-                            public void onAdShown() {}
+                try {
+                    rewardedLoader.setAdLoadListener(new RewardedAdLoadListener() {
+                        @Override
+                        public void onAdLoaded(RewardedAd ad) {
+                            ad.setAdEventListener(new RewardedAdEventListener() {
+                                @Override
+                                public void onAdShown() {}
 
-                            @Override
-                            public void onAdFailedToShow(AdError adError) {
-                                notifyWeb("window.__onAndroidRewardedResult(false)");
-                            }
+                                @Override
+                                public void onAdFailedToShow(AdError adError) {
+                                    notifyWeb("window.__onAndroidRewardedResult(false)");
+                                }
 
-                            @Override
-                            public void onAdDismissed() {
-                                notifyWeb("window.__onAndroidRewardedResult(" + rewardedFlag[0] + ")");
-                            }
+                                @Override
+                                public void onAdDismissed() {
+                                    notifyWeb("window.__onAndroidRewardedResult(" + rewardedFlag[0] + ")");
+                                }
 
-                            @Override
-                            public void onAdClicked() {}
+                                @Override
+                                public void onAdClicked() {}
 
-                            @Override
-                            public void onAdImpression(ImpressionData impressionData) {}
+                                @Override
+                                public void onAdImpression(ImpressionData impressionData) {}
 
-                            @Override
-                            public void onRewarded(Reward reward) {
-                                rewardedFlag[0] = true;
-                            }
-                        });
-                        ad.show(MainActivity.this);
-                    }
+                                @Override
+                                public void onRewarded(Reward reward) {
+                                    rewardedFlag[0] = true;
+                                }
+                            });
+                            ad.show(MainActivity.this);
+                        }
 
-                    @Override
-                    public void onAdFailedToLoad(AdRequestError adRequestError) {
-                        notifyWeb("window.__onAndroidRewardedResult(false)");
-                    }
-                });
+                        @Override
+                        public void onAdFailedToLoad(AdRequestError adRequestError) {
+                            notifyWeb("window.__onAndroidRewardedResult(false)");
+                        }
+                    });
 
-                AdRequestConfiguration config = new AdRequestConfiguration.Builder(adUnitId).build();
-                rewardedLoader.loadAd(config);
+                    AdRequestConfiguration config = new AdRequestConfiguration.Builder(adUnitId).build();
+                    rewardedLoader.loadAd(config);
+                } catch (Throwable t) {
+                    t.printStackTrace();
+                    notifyWeb("window.__onAndroidRewardedResult(false)");
+                }
             });
         }
 
         @JavascriptInterface
         public void showInterstitial(String adUnitId) {
             runOnUiThread(() -> {
-                interstitialLoader.setAdLoadListener(new InterstitialAdLoadListener() {
-                    @Override
-                    public void onAdLoaded(InterstitialAd ad) {
-                        ad.setAdEventListener(new InterstitialAdEventListener() {
-                            @Override
-                            public void onAdShown() {}
+                if (interstitialLoader == null) {
+                    notifyWeb("window.__onAndroidInterstitialClosed()");
+                    return;
+                }
+                try {
+                    interstitialLoader.setAdLoadListener(new InterstitialAdLoadListener() {
+                        @Override
+                        public void onAdLoaded(InterstitialAd ad) {
+                            ad.setAdEventListener(new InterstitialAdEventListener() {
+                                @Override
+                                public void onAdShown() {}
 
-                            @Override
-                            public void onAdFailedToShow(AdError adError) {
-                                notifyWeb("window.__onAndroidInterstitialClosed()");
-                            }
+                                @Override
+                                public void onAdFailedToShow(AdError adError) {
+                                    notifyWeb("window.__onAndroidInterstitialClosed()");
+                                }
 
-                            @Override
-                            public void onAdDismissed() {
-                                notifyWeb("window.__onAndroidInterstitialClosed()");
-                            }
+                                @Override
+                                public void onAdDismissed() {
+                                    notifyWeb("window.__onAndroidInterstitialClosed()");
+                                }
 
-                            @Override
-                            public void onAdClicked() {}
+                                @Override
+                                public void onAdClicked() {}
 
-                            @Override
-                            public void onAdImpression(ImpressionData impressionData) {}
-                        });
-                        ad.show(MainActivity.this);
-                    }
+                                @Override
+                                public void onAdImpression(ImpressionData impressionData) {}
+                            });
+                            ad.show(MainActivity.this);
+                        }
 
-                    @Override
-                    public void onAdFailedToLoad(AdRequestError adRequestError) {
-                        notifyWeb("window.__onAndroidInterstitialClosed()");
-                    }
-                });
+                        @Override
+                        public void onAdFailedToLoad(AdRequestError adRequestError) {
+                            notifyWeb("window.__onAndroidInterstitialClosed()");
+                        }
+                    });
 
-                AdRequestConfiguration config = new AdRequestConfiguration.Builder(adUnitId).build();
-                interstitialLoader.loadAd(config);
+                    AdRequestConfiguration config = new AdRequestConfiguration.Builder(adUnitId).build();
+                    interstitialLoader.loadAd(config);
+                } catch (Throwable t) {
+                    t.printStackTrace();
+                    notifyWeb("window.__onAndroidInterstitialClosed()");
+                }
             });
         }
     }
