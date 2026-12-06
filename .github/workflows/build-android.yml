@@ -60,7 +60,8 @@ jobs:
 
       - name: Restore release keystore from secret
         run: |
-          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > android/app/release-key.jks
+          mkdir -p "${{ github.workspace }}/android/app"
+          echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 --decode > "${{ github.workspace }}/android/app/release-key.jks"
 
       - name: Configure Yandex SDK, MainActivity bridge and version 1.1
         run: |
@@ -79,7 +80,7 @@ jobs:
 
       - name: Build Signed Release APK and AAB
         env:
-          KEYSTORE_FILE: app/release-key.jks
+          KEYSTORE_FILE: ${{ github.workspace }}/android/app/release-key.jks
           KEYSTORE_PASS: RockLab2026
           KEY_ALIAS: rocklab
           KEY_PASS: RockLab2026
