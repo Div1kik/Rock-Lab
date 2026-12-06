@@ -66,74 +66,7 @@ public class MainActivity extends BridgeActivity {
             }
         });
     }
-    package com.easydopamine.rocklab;
 
-import android.os.Bundle;
-import android.util.Log;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebView;
-import com.getcapacitor.BridgeActivity;
-import java.util.ArrayList;
-import java.util.List;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLParameters;
-
-public class MainActivity extends BridgeActivity {
-    private static final String TAG = "RockLabAds";
-    private boolean sdkInitialized = false;
-
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-        installCrashGuard();
-        cleanTls();
-        super.onCreate(savedInstanceState);
-
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            WebView webView = getBridge().getWebView();
-            webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
-        }
-
-        sdkInitialized = true;
-    }
-
-    private void installCrashGuard() {
-        Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
-            String msg = e != null && e.getMessage() != null ? e.getMessage() : "";
-            String tName = t != null ? t.getName() : "";
-            if (msg.contains("TLSv1") || tName.contains("YandexAds")) {
-                Log.w(TAG, "Suppressed SDK crash in " + tName, e);
-                return;
-            }
-            if (prev != null) prev.uncaughtException(t, e);
-        });
-    }
-
-    private void cleanTls() {
-        try {
-            SSLParameters params = SSLContext.getDefault().getDefaultSSLParameters();
-            String[] protocols = params.getProtocols();
-            if (protocols != null) {
-                List<String> list = new ArrayList<>();
-                for (String p : protocols) {
-                    if (p != null && !p.equalsIgnoreCase("TLSv1") && !p.equalsIgnoreCase("TLSv1.1")) {
-                        list.add(p);
-                    }
-                }
-                if (!list.isEmpty()) params.setProtocols(list.toArray(new String[0]));
-            }
-        } catch (Exception ex) {
-            Log.w(TAG, "TLS clean skipped", ex);
-        }
-    }
-
-    protected void evalJs(final String code) {
-        runOnUiThread(() -> {
-            if (getBridge() != null && getBridge().getWebView() != null) {
-                getBridge().getWebView().evaluateJavascript(code, null);
-            }
-        });
-    }
     public class AndroidBridge {
         @JavascriptInterface
         public void showRewarded(String adUnitId) {
@@ -243,5 +176,4 @@ public class MainActivity extends BridgeActivity {
             });
         }
     }
-}
 }
