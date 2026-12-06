@@ -220,7 +220,7 @@ export class MenuScene extends Phaser.Scene {
       return;
     }
 
-        this.add.text(width / 2, topBarH + 34, 'ROCK LAB', {
+    this.add.text(width / 2, topBarH + 34, 'ROCK LAB', {
       fontFamily: '"Rubik", sans-serif',
       fontSize: '28px',
       fontWeight: '700',
@@ -242,7 +242,7 @@ export class MenuScene extends Phaser.Scene {
       subLabel += ` · 🏗️ Строек: ${completedMegas}/${MEGA_PROJECTS.length}`;
     }
 
-     this.add.text(width / 2, topBarH + 62, subLabel, {
+    this.add.text(width / 2, topBarH + 62, subLabel, {
       fontFamily: '"Rubik", sans-serif',
       fontSize: '11px',
       fontWeight: '600',
@@ -250,7 +250,6 @@ export class MenuScene extends Phaser.Scene {
       backgroundColor: '#1c1917cc',
       padding: { x: 10, y: 4 }
     }).setOrigin(0.5);
-
 
     this.createLiveMiniLab(width, height, tier, cfg, layout);
     this.createMaintenancePanel(width, height, layout);
@@ -317,12 +316,6 @@ export class MenuScene extends Phaser.Scene {
 
     if (TutorialManager.isActive()) {
       this.runMenuTutorialStep(width, height, layout);
-    } else if (Storage.getDailyRewardStatus().canClaim) {
-      this.time.delayedCall(340, () => {
-        if (!this.showcaseModalOpen) {
-          this.openDailyRewardModal(layout);
-        }
-      });
     }
   }
 
@@ -478,6 +471,8 @@ export class MenuScene extends Phaser.Scene {
         this.refreshTopStats();
         modal.destroy();
         this.showcaseModalOpen = false;
+      }, () => {
+        if (adBtn && adBtn.active) adBtn.setInteractive({ useHandCursor: true });
       });
     });
 
@@ -647,6 +642,11 @@ export class MenuScene extends Phaser.Scene {
         padding: { x: 18, y: 11 }
       }).setOrigin(0.5).setInteractive({ useHandCursor: true });
 
+      const restoreClaimButtons = () => {
+        if (claimBaseBtn && claimBaseBtn.active) claimBaseBtn.setInteractive({ useHandCursor: true });
+        if (claimDoubleBtn && claimDoubleBtn.active) claimDoubleBtn.setInteractive({ useHandCursor: true });
+      };
+
       claimBaseBtn.on('pointerdown', () => {
         claimBaseBtn.disableInteractive();
         claimDoubleBtn.disableInteractive();
@@ -658,6 +658,8 @@ export class MenuScene extends Phaser.Scene {
         claimDoubleBtn.disableInteractive();
         PlatformSDK.showRewarded(() => {
           finalizeClaim(2);
+        }, () => {
+          restoreClaimButtons();
         });
       });
 
@@ -1893,7 +1895,6 @@ export class MenuScene extends Phaser.Scene {
     ]);
   }
 
-  // Двухрядная, воздушная шапка: сверху ресурсы в капсулах, ниже — ровный ряд кнопок
   createTopBar(w, tier, layout) {
     const safeTop = layout.safeTop;
     const barH = layout.topBarH;
@@ -1908,7 +1909,6 @@ export class MenuScene extends Phaser.Scene {
     g.lineStyle(2, tier.accent, 0.65);
     g.lineBetween(0, barH, w, barH);
 
-    // Хелпер плашки-капсулы для верхнего ряда ресурсов
     const makeResourceCapsule = (x, widthBox, borderCol) => {
       const cap = this.add.graphics();
       cap.fillStyle(0x1e222b, 1);
@@ -1918,7 +1918,6 @@ export class MenuScene extends Phaser.Scene {
       return cap;
     };
 
-    // 1) Деньги
     makeResourceCapsule(12, 134, 0xfacc15);
     this.moneyTxt = this.add.text(79, row1Y, `💰 ${Storage.getMoney()} ₽`, {
       fontFamily: '"Rubik", sans-serif',
@@ -1927,7 +1926,6 @@ export class MenuScene extends Phaser.Scene {
       color: '#facc15'
     }).setOrigin(0.5);
 
-    // 2) Репутация ★
     const repInfo = Storage.getReputationTierInfo();
     makeResourceCapsule(154, 114, 0x38bdf8);
     this.repTxt = this.add.text(211, row1Y, `★ ${Storage.getReputation()}`, {
@@ -1944,7 +1942,6 @@ export class MenuScene extends Phaser.Scene {
       this.openReputationInfoModal();
     });
 
-    // 3) Энергия ⚡
     const curE = Storage.getEnergy();
     const maxE = Storage.getMaxEnergy();
     makeResourceCapsule(276, 136, 0x38bdf8);
@@ -1962,7 +1959,6 @@ export class MenuScene extends Phaser.Scene {
       this.openEnergyModal();
     });
 
-    // 4) Кнопка звука справа вверху
     const soundBtn = this.add.text(w - 14, row1Y, Storage.isSoundEnabled() ? '🔊' : '🔇', {
       fontSize: '20px'
     }).setOrigin(1, 0.5).setInteractive({ useHandCursor: true });
@@ -1974,7 +1970,6 @@ export class MenuScene extends Phaser.Scene {
       if (enabled) AudioManager.playClick();
     });
 
-    // Второй ряд: 4 ровные кнопки навигации на всю ширину экрана
     const makeNavPill = (cx, cy, pillW, pillH, label, fillCol, textCol, onClick, customBgRef = null) => {
       const c = this.add.container(cx, cy);
       const pillG = customBgRef || this.add.graphics();
@@ -2839,6 +2834,8 @@ export class MenuScene extends Phaser.Scene {
             Storage.restoreWearPartial(item.key, 55);
             AudioManager.playStamp();
             this.createMaintenancePanel(w, h, layout);
+          }, () => {
+            if (adBtn && adBtn.active) adBtn.setInteractive({ useHandCursor: true });
           });
         });
 
