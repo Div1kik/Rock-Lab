@@ -17,15 +17,21 @@ import com.yandex.mobile.ads.rewarded.RewardedAd;
 import com.yandex.mobile.ads.rewarded.RewardedAdEventListener;
 import com.yandex.mobile.ads.rewarded.RewardedAdLoadListener;
 import com.yandex.mobile.ads.rewarded.RewardedAdLoader;
+import java.util.ArrayList;
+import java.util.List;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
 
 public class MainActivity extends BridgeActivity {
     private RewardedAdLoader rewardedLoader;
     private InterstitialAdLoader interstitialLoader;
     private boolean bridgeAttached = false;
     private boolean sdkReady = false;
+    private boolean crashGuardInstalled = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        installYandexCrashGuard();
         super.onCreate(savedInstanceState);
         attachBridgeSafely();
     }
@@ -34,6 +40,54 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         attachBridgeSafely();
+    }
+
+    private void installYandexCrashGuard() {
+        if (crashGuardInstalled) return;
+        crashGuardInstalled = true;
+        try {
+            final Thread.UncaughtExceptionHandler previousHandler = Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                String threadName = thread != null ? thread.getName() : "";
+                String stack = android.util.Log.getStackTraceString(throwable);
+                boolean isYandexTlsCrash =
+                    threadName.contains("YandexAds")
+                    || stack.contains("com.yandex.mobile.ads")
+                    || stack.contains("com.monetization.ads")
+                    || stack.contains("protocol TLSv1 is not supported");
+
+                if (isYandexTlsCrash) {
+                    android.util.Log.w("RockLabAds", "Suppressed Yandex SDK crash on thread " + threadName, throwable);
+                    return;
+                }
+                if (previousHandler != null) {
+                    previousHandler.uncaughtException(thread, throwable);
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void sanitizeTlsProtocols() {
+        try {
+            SSLContext context = SSLContext.getDefault();
+            if (context != null) {
+                SSLParameters params = context.getDefaultSSLParameters();
+                String[] protocols = params.getProtocols();
+                if (protocols != null && protocols.length > 0) {
+                    List<String> filtered = new ArrayList<>();
+                    for (String p : protocols) {
+                        if (p != null && !p.equalsIgnoreCase("TLSv1") && !p.equalsIgnoreCase("SSLv3")) {
+                            filtered.add(p);
+                        }
+                    }
+                    if (!filtered.isEmpty()) {
+                        params.setProtocols(filtered.toArray(new String[0]));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void attachBridgeSafely() {
@@ -50,6 +104,7 @@ public class MainActivity extends BridgeActivity {
     private boolean ensureSdkInitialized() {
         if (sdkReady) return true;
         try {
+            sanitizeTlsProtocols();
             MobileAds.initialize(getApplicationContext(), () -> {});
             rewardedLoader = new RewardedAdLoader(this);
             interstitialLoader = new InterstitialAdLoader(this);
