@@ -4,15 +4,32 @@ import android.os.Bundle;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
+
 import com.getcapacitor.BridgeActivity;
+import com.yandex.mobile.ads.common.AdError;
+import com.yandex.mobile.ads.common.AdRequestConfiguration;
+import com.yandex.mobile.ads.common.AdRequestError;
+import com.yandex.mobile.ads.common.ImpressionData;
+import com.yandex.mobile.ads.common.MobileAds;
+import com.yandex.mobile.ads.interstitial.InterstitialAd;
+import com.yandex.mobile.ads.interstitial.InterstitialAdEventListener;
+import com.yandex.mobile.ads.interstitial.InterstitialAdLoadListener;
+import com.yandex.mobile.ads.interstitial.InterstitialAdLoader;
+import com.yandex.mobile.ads.rewarded.Reward;
+import com.yandex.mobile.ads.rewarded.RewardedAd;
+import com.yandex.mobile.ads.rewarded.RewardedAdEventListener;
+import com.yandex.mobile.ads.rewarded.RewardedAdLoadListener;
+import com.yandex.mobile.ads.rewarded.RewardedAdLoader;
+
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "RockLabAds";
-    private boolean sdkInitialized = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -20,158 +37,272 @@ public class MainActivity extends BridgeActivity {
         cleanTls();
         super.onCreate(savedInstanceState);
 
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            WebView webView = getBridge().getWebView();
-            webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
+        try {
+            MobileAds.initialize(this, () -> Log.d(TAG, "Yandex SDK initialized"));
+        } catch (Throwable t) {
+            Log.w(TAG, "Yandex SDK initialization failed; continuing without ads", t);
         }
 
-        sdkInitialized = true;
+        try {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                WebView webView = getBridge().getWebView();
+                webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
+            } else {
+                Log.w(TAG, "Capacitor WebView is not available; AndroidBridge was not registered");
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "AndroidBridge registration failed", t);
+        }
     }
 
     private void installCrashGuard() {
-        Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
-        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
-            String msg = e != null && e.getMessage() != null ? e.getMessage() : "";
-            String tName = t != null ? t.getName() : "";
-            if (msg.contains("TLSv1") || tName.contains("YandexAds")) {
-                Log.w(TAG, "Suppressed SDK crash in " + tName, e);
-                return;
-            }
-            if (prev != null) prev.uncaughtException(t, e);
-        });
+        try {
+            Thread.UncaughtExceptionHandler previousHandler =
+                Thread.getDefaultUncaughtExceptionHandler();
+
+            Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+                String message = throwable != null && throwable.getMessage() != null
+                    ? throwable.getMessage()
+                    : "";
+                String threadName = thread != null ? thread.getName() : "";
+                String stack = throwable != null
+                    ? Log.getStackTraceString(throwable)
+                    : "";
+
+                boolean isYandexTlsCrash =
+                    message.contains("TLSv1")
+                        || stack.contains("TLSv1")
+                        || threadName.contains("YandexAds");
+
+                if (isYandexTlsCrash) {
+                    Log.w(TAG, "Suppressed Yandex SDK crash in thread " + threadName, throwable);
+                    return;
+                }
+
+                if (previousHandler != null) {
+                    previousHandler.uncaughtException(thread, throwable);
+                }
+            });
+        } catch (Throwable t) {
+            Log.w(TAG, "Crash guard could not be installed", t);
+        }
     }
 
     private void cleanTls() {
         try {
             SSLParameters params = SSLContext.getDefault().getDefaultSSLParameters();
             String[] protocols = params.getProtocols();
+
             if (protocols != null) {
-                List<String> list = new ArrayList<>();
-                for (String p : protocols) {
-                    if (p != null && !p.equalsIgnoreCase("TLSv1") && !p.equalsIgnoreCase("TLSv1.1")) {
-                        list.add(p);
+                List<String> filteredProtocols = new ArrayList<>();
+                for (String protocol : protocols) {
+                    if (protocol != null
+                        && !protocol.equalsIgnoreCase("TLSv1")
+                        && !protocol.equalsIgnoreCase("TLSv1.1")) {
+                        filteredProtocols.add(protocol);
                     }
                 }
-                if (!list.isEmpty()) params.setProtocols(list.toArray(new String[0]));
+
+                if (!filteredProtocols.isEmpty()) {
+                    params.setProtocols(filteredProtocols.toArray(new String[0]));
+                }
             }
-        } catch (Exception ex) {
-            Log.w(TAG, "TLS clean skipped", ex);
+        } catch (Exception e) {
+            Log.w(TAG, "TLS protocol cleanup skipped", e);
         }
     }
 
-    protected void evalJs(final String code) {
+    private void evalJs(String code) {
         runOnUiThread(() -> {
-            if (getBridge() != null && getBridge().getWebView() != null) {
-                getBridge().getWebView().evaluateJavascript(code, null);
+            try {
+                if (getBridge() != null && getBridge().getWebView() != null) {
+                    getBridge().getWebView().evaluateJavascript(code, null);
+                } else {
+                    Log.w(TAG, "Cannot deliver ad callback: Capacitor WebView is unavailable");
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "Failed to deliver ad callback to WebView", t);
             }
         });
+    }
+
+    private void notifyOnce(AtomicBoolean settled, String jsCall) {
+        if (settled.compareAndSet(false, true)) {
+            evalJs(jsCall);
+        }
     }
 
     public class AndroidBridge {
         @JavascriptInterface
         public void showRewarded(String adUnitId) {
-            final String unitId = (adUnitId != null && !adUnitId.isEmpty())
-                ? adUnitId : "R-M-20597854-1";
+            final String unitId = adUnitId != null && !adUnitId.isEmpty()
+                ? adUnitId
+                : "R-M-20597854-1";
+            final AtomicBoolean settled = new AtomicBoolean(false);
+            final AtomicBoolean rewarded = new AtomicBoolean(false);
+
             runOnUiThread(() -> {
                 try {
-                    com.yandex.mobile.ads.rewarded.RewardedAdLoader loader =
-                        new com.yandex.mobile.ads.rewarded.RewardedAdLoader(MainActivity.this);
-                    loader.setAdLoadListener(new com.yandex.mobile.ads.rewarded.RewardedAdLoadListener() {
+                    RewardedAdLoader loader = new RewardedAdLoader(MainActivity.this);
+                    loader.setAdLoadListener(new RewardedAdLoadListener() {
                         @Override
-                        public void onAdLoaded(com.yandex.mobile.ads.rewarded.RewardedAd ad) {
-                            ad.setAdEventListener(new com.yandex.mobile.ads.rewarded.RewardedAdEventListener() {
-                                private boolean granted = false;
+                        public void onAdLoaded(RewardedAd ad) {
+                            try {
+                                ad.setAdEventListener(new RewardedAdEventListener() {
+                                    @Override
+                                    public void onAdShown() {}
 
-                                @Override
-                                public void onAdShown() {}
+                                    @Override
+                                    public void onAdFailedToShow(AdError error) {
+                                        notifyOnce(
+                                            settled,
+                                            "window.__onAndroidRewardedResult && "
+                                                + "window.__onAndroidRewardedResult(false);"
+                                        );
+                                    }
 
-                                @Override
-                                public void onAdFailedToShow(com.yandex.mobile.ads.common.AdError err) {
-                                    evalJs("window.__onAndroidRewardedResult && window.__onAndroidRewardedResult(false);");
-                                }
+                                    @Override
+                                    public void onAdDismissed() {
+                                        notifyOnce(
+                                            settled,
+                                            "window.__onAndroidRewardedResult && "
+                                                + "window.__onAndroidRewardedResult("
+                                                + rewarded.get()
+                                                + ");"
+                                        );
+                                    }
 
-                                @Override
-                                public void onAdDismissed() {
-                                    evalJs("window.__onAndroidRewardedResult && window.__onAndroidRewardedResult(" + granted + ");");
-                                }
+                                    @Override
+                                    public void onAdClicked() {}
 
-                                @Override
-                                public void onAdClicked() {}
+                                    @Override
+                                    public void onAdImpression(ImpressionData data) {}
 
-                                @Override
-                                public void onImpression(com.yandex.mobile.ads.common.ImpressionData data) {}
+                                    @Override
+                                    public void onRewarded(Reward reward) {
+                                        rewarded.set(true);
+                                    }
+                                });
 
-                                public void onRewarded(com.yandex.mobile.ads.rewarded.Reward reward) {
-                                    granted = true;
-                                }
-                            });
-                            ad.show(MainActivity.this);
+                                ad.show(MainActivity.this);
+                            } catch (Throwable t) {
+                                Log.w(TAG, "Rewarded ad display failed", t);
+                                notifyOnce(
+                                    settled,
+                                    "window.__onAndroidRewardedResult && "
+                                        + "window.__onAndroidRewardedResult(false);"
+                                );
+                            }
                         }
 
                         @Override
-                        public void onAdFailedToLoad(com.yandex.mobile.ads.common.AdRequestError err) {
-                            Log.w(TAG, "Rewarded load failed: " + (err != null ? err.getDescription() : ""));
-                            evalJs("window.__onAndroidRewardedResult && window.__onAndroidRewardedResult(false);");
+                        public void onAdFailedToLoad(AdRequestError error) {
+                            Log.w(
+                                TAG,
+                                "Rewarded ad load failed: "
+                                    + (error != null ? error.getDescription() : "")
+                            );
+                            notifyOnce(
+                                settled,
+                                "window.__onAndroidRewardedResult && "
+                                    + "window.__onAndroidRewardedResult(false);"
+                            );
                         }
                     });
 
-                    com.yandex.mobile.ads.common.AdRequestConfiguration cfg =
-                        new com.yandex.mobile.ads.common.AdRequestConfiguration.Builder(unitId).build();
-                    loader.loadAd(cfg);
+                    AdRequestConfiguration config =
+                        new AdRequestConfiguration.Builder(unitId).build();
+                    loader.loadAd(config);
                 } catch (Throwable t) {
-                    Log.w(TAG, "Rewarded error", t);
-                    evalJs("window.__onAndroidRewardedResult && window.__onAndroidRewardedResult(false);");
+                    Log.w(TAG, "Rewarded ad request failed", t);
+                    notifyOnce(
+                        settled,
+                        "window.__onAndroidRewardedResult && "
+                            + "window.__onAndroidRewardedResult(false);"
+                    );
                 }
             });
         }
 
         @JavascriptInterface
         public void showInterstitial(String adUnitId) {
-            final String unitId = (adUnitId != null && !adUnitId.isEmpty())
-                ? adUnitId : "R-M-20597854-2";
+            final String unitId = adUnitId != null && !adUnitId.isEmpty()
+                ? adUnitId
+                : "R-M-20597854-2";
+            final AtomicBoolean settled = new AtomicBoolean(false);
+
             runOnUiThread(() -> {
                 try {
-                    com.yandex.mobile.ads.interstitial.InterstitialAdLoader loader =
-                        new com.yandex.mobile.ads.interstitial.InterstitialAdLoader(MainActivity.this);
-                    loader.setAdLoadListener(new com.yandex.mobile.ads.interstitial.InterstitialAdLoadListener() {
+                    InterstitialAdLoader loader = new InterstitialAdLoader(MainActivity.this);
+                    loader.setAdLoadListener(new InterstitialAdLoadListener() {
                         @Override
-                        public void onAdLoaded(com.yandex.mobile.ads.interstitial.InterstitialAd ad) {
-                            ad.setAdEventListener(new com.yandex.mobile.ads.interstitial.InterstitialAdEventListener() {
-                                @Override
-                                public void onAdShown() {}
+                        public void onAdLoaded(InterstitialAd ad) {
+                            try {
+                                ad.setAdEventListener(new InterstitialAdEventListener() {
+                                    @Override
+                                    public void onAdShown() {}
 
-                                @Override
-                                public void onAdFailedToShow(com.yandex.mobile.ads.common.AdError err) {
-                                    evalJs("window.__onAndroidInterstitialClosed && window.__onAndroidInterstitialClosed();");
-                                }
+                                    @Override
+                                    public void onAdFailedToShow(AdError error) {
+                                        notifyOnce(
+                                            settled,
+                                            "window.__onAndroidInterstitialClosed && "
+                                                + "window.__onAndroidInterstitialClosed();"
+                                        );
+                                    }
 
-                                @Override
-                                public void onAdDismissed() {
-                                    evalJs("window.__onAndroidInterstitialClosed && window.__onAndroidInterstitialClosed();");
-                                }
+                                    @Override
+                                    public void onAdDismissed() {
+                                        notifyOnce(
+                                            settled,
+                                            "window.__onAndroidInterstitialClosed && "
+                                                + "window.__onAndroidInterstitialClosed();"
+                                        );
+                                    }
 
-                                @Override
-                                public void onAdClicked() {}
+                                    @Override
+                                    public void onAdClicked() {}
 
-                                @Override
-                                public void onImpression(com.yandex.mobile.ads.common.ImpressionData data) {}
-                            });
-                            ad.show(MainActivity.this);
+                                    @Override
+                                    public void onAdImpression(ImpressionData data) {}
+                                });
+
+                                ad.show(MainActivity.this);
+                            } catch (Throwable t) {
+                                Log.w(TAG, "Interstitial ad display failed", t);
+                                notifyOnce(
+                                    settled,
+                                    "window.__onAndroidInterstitialClosed && "
+                                        + "window.__onAndroidInterstitialClosed();"
+                                );
+                            }
                         }
 
                         @Override
-                        public void onAdFailedToLoad(com.yandex.mobile.ads.common.AdRequestError err) {
-                            Log.w(TAG, "Interstitial load failed: " + (err != null ? err.getDescription() : ""));
-                            evalJs("window.__onAndroidInterstitialClosed && window.__onAndroidInterstitialClosed();");
+                        public void onAdFailedToLoad(AdRequestError error) {
+                            Log.w(
+                                TAG,
+                                "Interstitial ad load failed: "
+                                    + (error != null ? error.getDescription() : "")
+                            );
+                            notifyOnce(
+                                settled,
+                                "window.__onAndroidInterstitialClosed && "
+                                    + "window.__onAndroidInterstitialClosed();"
+                            );
                         }
                     });
 
-                    com.yandex.mobile.ads.common.AdRequestConfiguration cfg =
-                        new com.yandex.mobile.ads.common.AdRequestConfiguration.Builder(unitId).build();
-                    loader.loadAd(cfg);
+                    AdRequestConfiguration config =
+                        new AdRequestConfiguration.Builder(unitId).build();
+                    loader.loadAd(config);
                 } catch (Throwable t) {
-                    Log.w(TAG, "Interstitial error", t);
-                    evalJs("window.__onAndroidInterstitialClosed && window.__onAndroidInterstitialClosed();");
+                    Log.w(TAG, "Interstitial ad request failed", t);
+                    notifyOnce(
+                        settled,
+                        "window.__onAndroidInterstitialClosed && "
+                            + "window.__onAndroidInterstitialClosed();"
+                    );
                 }
             });
         }
